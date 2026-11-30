@@ -17,10 +17,18 @@ function speak(text, lang) {
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = lang || 'hi-IN';
+  u.onstart = () => $('wave').classList.add('on');
+  u.onend = u.onerror = () => $('wave').classList.remove('on');
   speechSynthesis.speak(u);
 }
 
+const STEPMAP = { name: 0, ask_age: 0, confirm: 0, complaint: 1, duration: 2, breath: 3, chest: 3, pregnant: 3, chronic: 3, done: 4 };
+function setStep(st) {
+  const i = STEPMAP[st] ?? 0;
+  document.querySelectorAll('#steps li').forEach((li, k) => { li.className = k < i ? 'done' : k === i ? 'now' : ''; });
+}
 function render(r) {
+  setStep(r.step);
   $('bot').textContent = r.say;
   $('options').innerHTML = '';
   (r.options || []).forEach(o => {
@@ -39,9 +47,10 @@ function render(r) {
   if (r.done && r.result) {
     const x = r.result, el = $('result');
     const title = { red: 'See a doctor TODAY', amber: 'Visit the health centre this week', green: 'Rest at home' }[x.level];
+    const icon = { red: '!', amber: '&#9888;', green: '&#10003;' }[x.level];
     el.className = 'result ' + x.level; el.hidden = false;
-    el.innerHTML = '<h2>' + title + '</h2><p>' + x.advice + '</p><small>Why: ' + x.reasons.join('; ') +
-      '. Sent to the doctor. Not a diagnosis.</small>';
+    el.innerHTML = '<div class="ring">' + icon + '</div><div><h2>' + title + '</h2><p>' + x.advice + '</p><small>Why: ' + x.reasons.join('; ') +
+      '. Sent to the doctor. Not a diagnosis.</small></div>';
     $('mic').disabled = true;
     el.scrollIntoView({ block: 'end', behavior: 'smooth' });
   }
@@ -86,14 +95,14 @@ function listen() {
   const langs = { hi: 'hi-IN', hi_dev: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', en: 'en-IN' };
   rec.lang = langs[$('lang').value] || 'hi-IN';
   rec.interimResults = true; rec.maxAlternatives = 1;
-  rec.onstart = () => { listening = true; $('mic').classList.add('listening'); $('status').textContent = 'Listening...'; };
+  rec.onstart = () => { listening = true; $('wave').classList.add('on'); $('mic').classList.add('listening'); $('status').textContent = 'Listening...'; };
   rec.onresult = e => {
     const res = e.results[e.results.length - 1];
     $('you').hidden = false; $('you').textContent = res[0].transcript;
     if (res.isFinal) send(res[0].transcript, res[0].confidence);
   };
   rec.onerror = e => { $('status').textContent = 'Mic problem (' + e.error + '). You can type instead.'; };
-  rec.onend = () => { listening = false; $('mic').classList.remove('listening'); if (!busy) $('status').textContent = 'Tap the mic and speak'; };
+  rec.onend = () => { listening = false; $('wave').classList.remove('on'); $('mic').classList.remove('listening'); if (!busy) $('status').textContent = 'Tap the mic and speak'; };
   rec.start();
 }
 
