@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bol-Doctor, Doctor view</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<header><div class="brand">Bol-Doctor <span>Doctor view</span></div><nav><a href="/">Worker app</a></nav></header>
+<main style="grid-template-columns:1fr"><section class="panel">
+<h3 style="margin-top:0">Cases from ASHA workers, red first <span class="hint" id="count"></span></h3>
+<table><thead><tr><th>Level</th><th>Time</th><th>Patient</th><th>Symptoms and danger signs</th><th>Why</th><th>Patient said</th></tr></thead><tbody id="rows"></tbody></table>
+<p class="hint">Decision support only. Bol-Doctor never diagnoses. The doctor confirms every case.</p>
+</section></main>
+<script src="/doctor.js"></script></body></html>
