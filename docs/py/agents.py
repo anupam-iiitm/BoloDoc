@@ -1,0 +1,343 @@
+"""Bol-Doctor agent pipeline (no external services, no API keys).
+
+Four small cooperating agents, each a plain function with one job:
+
+  1. LanguageAgent   - detect language / script, normalise text
+  2. SymptomAgent    - extract symptoms, duration, age, pregnancy, chronic illness
+  3. DangerAgent     - red-flag rules and the triage colour (red / amber / green)
+  4. AdviceAgent     - write the spoken advice in the patient's language
+
+The pipeline never diagnoses. It routes and records; a doctor decides.
+"""
+import re
+
+# ----------------------------------------------------------------- language
+
+SCRIPTS = [
+    ("ta", re.compile(r"[\u0B80-\u0BFF]")),
+    ("bn", re.compile(r"[\u0980-\u09FF]")),
+    ("te", re.compile(r"[\u0C00-\u0C7F]")),
+    ("hi", re.compile(r"[\u0900-\u097F]")),
+]
+HINGLISH_HINTS = {
+    "hai", "hain", "mujhe", "mera", "meri", "bukhar", "dard", "se", "ko", "nahi",
+    "haan", "han", "din", "chakkar", "pet", "sar", "seene", "saans", "kal", "aaj",
+    "ho", "raha", "rahi", "lag", "lagta", "lagti", "ghar", "naam", "saal", "umar",
+}
+
+
+EN_HINTS = {"fever", "cough", "pain", "my", "the", "pregnant", "headache", "days", "day", "old", "years", "name", "chest", "breathing", "vomiting"}
+
+
+def detect_language(text, hint="hi"):
+    """Return (lang, script). Handles Hinglish (Hindi in Latin letters)."""
+    for lang, rx in SCRIPTS:
+        if rx.search(text):
+            return lang, "native"
+    words = set(re.findall(r"[a-z]+", text.lower()))
+    if words & HINGLISH_HINTS:
+        return "hi", "latin"
+    if hint in ("ta", "bn", "te", "mr") and not words:
+        return hint, "native"
+    if words & EN_HINTS:
+        return "en", "latin"
+    return hint, "latin"  # ambiguous Latin text (e.g. just a name): stay in the session language
+
+
+DIGITS = {}
+for _base in (0x0966, 0x0BE6, 0x09E6):
+    for _i in range(10):
+        DIGITS[_base + _i] = ord("0") + _i
+
+
+def normalise(text):
+    t = text.lower().strip()
+    # Devanagari / Tamil / Bengali digits -> ascii
+    t = t.translate(DIGITS)
+    t = re.sub(r"[\"'.,!?;:()\[\]]", " ", t)
+    return re.sub(r"\s+", " ", t)
+
+
+# ----------------------------------------------------------------- lexicon
+# symptom -> keywords in English, Hinglish, Hindi, Tamil, Bengali.
+SYMPTOMS = {
+    "fever": ["fever", "bukhar", "bukhaar", "tez bukhar", "बुखार", "ज्वर", "காய்ச்சல்", "ஜுரம்", "জ্বর", "jwaram", "jor ", "ज़ोर"],
+    "headache": ["headache", "sar dard", "sir dard", "sardard", "sar me dard", "sir me dard", "सिरदर्द", "सर दर्द", "सिर दर्द", "सर में दर्द", "सिर में दर्द", "தலைவலி", "মাথাব্যথা", "মাথা ব্যথা"],
+    "dizziness": ["dizzy", "dizziness", "chakkar", "चक्कर", "தலைசுற்றல்", "தலை சுற்று", "মাথা ঘোরা", "মাথা ঘুরছে"],
+    "cough": ["cough", "khansi", "khaansi", "खांसी", "खाँसी", "இருமல்", "কাশি"],
+    "stomach_pain": ["stomach pain", "pet dard", "pet me dard", "pet mein dard", "पेट दर्द", "पेट में दर्द", "வயிற்று வலி", "வயிறு வலி", "পেটে ব্যথা", "পেট ব্যথা"],
+    "vomiting": ["vomit", "ulti", "ulti hai", "उल्टी", "வாந்தி", "বমি"],
+    "diarrhoea": ["loose motion", "dast", "diarrhea", "diarrhoea", "दस्त", "வயிற்றுப்போக்கு", "পাতলা পায়খানা", "ডায়রিয়া"],
+    "weakness": ["weakness", "kamzori", "kamjori", "कमजोरी", "कमज़ोरी", "பலவீனம்", "দুর্বলতা"],
+    "body_pain": ["body pain", "badan dard", "badan me dard", "बदन दर्द", "शरीर दर्द", "உடல் வலி", "গা ব্যথা"],
+}
+
+DANGER = {
+    "breathing_trouble": ["saans", "sans ", "सांस", "साँस", "breath", "breathing", "breathless", "மூச்சு", "শ্বাস"],
+    "chest_pain": ["seene me dard", "seene mein dard", "chest pain", "chest", "सीने", "छाती", "நெஞ்சு வலி", "நெஞ்சில் வலி", "বুকে ব্যথা", "বুক ব্যথা"],
+    "bleeding": ["khoon", "blood", "bleeding", "रक्त", "खून", "இரத்தம்", "ரத்தம்", "রক্ত"],
+    "unconscious": ["behosh", "unconscious", "faint", "बेहोश", "மயக்கம்", "অজ্ঞান"],
+    "seizure": ["daura", "mirgi", "seizure", "fits", "दौरा", "मिर्गी", "வலிப்பு", "খিঁচুনি"],
+}
+# "saans" alone is also in ordinary phrases ("saans phoolna"), which is a real red flag too.
+
+PREGNANT = ["pregnant", "garbhvati", "garbhwati", "gharbhavati", "garbh", "गर्भवती", "गर्भ", "கர்ப்பம்", "கர்ப்பிணி", "গর্ভবতী"]
+CHRONIC = {
+    "diabetes": ["sugar", "diabetes", "madhumeh", "शुगर", "मधुमेह", "சர்க்கரை", "ডায়াবেটিস", "ডায়াবেটিস"],
+    "blood_pressure": ["bp", "blood pressure", "बीपी", "उच्च रक्तचाप", "இரத்த அழுத்தம்", "রক্তচাপ"],
+}
+YES = ["haan", "han", "ha ", "yes", "ji", "हाँ", "हां", "हा ", "जी", "ஆம்", "ஆமா", "হ্যাঁ", "হ্যা", "theek", "sahi", "सही", "ठीक"]
+NO = ["nahi", "nahin", "no", "nope", "नहीं", "नही", "இல்லை", "না", "galat", "गलत"]
+
+HINDI_NUM = {
+    "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5, "panch": 5, "chhe": 6, "che": 6, "saat": 7,
+    "aath": 8, "nau": 9, "das": 10, "gyarah": 11, "barah": 12, "terah": 13, "chaudah": 14, "pandrah": 15,
+    "solah": 16, "satrah": 17, "atharah": 18, "unnis": 19, "bees": 20, "pachchis": 25, "tees": 30,
+    "paintis": 35, "chalis": 40, "paintalis": 45, "pachas": 50, "pachpan": 55, "saath": 60, "painsath": 65,
+    "sattar": 70, "pachhattar": 75, "assi": 80,
+    "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "छह": 6, "सात": 7, "आठ": 8, "नौ": 9, "दस": 10,
+    "बीस": 20, "पच्चीस": 25, "तीस": 30, "पैंतीस": 35, "चालीस": 40, "पैंतालीस": 45, "पचास": 50, "पचपन": 55,
+    "साठ": 60, "पैंसठ": 65, "सत्तर": 70,
+    "ஒன்று": 1, "இரண்டு": 2, "மூன்று": 3, "நான்கு": 4, "ஐந்து": 5, "ஆறு": 6, "ஏழு": 7, "எட்டு": 8, "ஒன்பது": 9, "பத்து": 10,
+    "এক": 1, "দুই": 2, "দুদিন": 2, "তিন": 3, "চার": 4, "পাঁচ": 5, "ছয়": 6, "সাত": 7, "আট": 8, "নয়": 9, "দশ": 10,
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "ten": 10,
+}
+
+
+def has_any(text, words):
+    return any(w in text for w in words)
+
+
+def parse_number(text):
+    m = re.search(r"\d+", text)
+    if m:
+        return int(m.group())
+    for w, n in sorted(HINDI_NUM.items(), key=lambda kv: -len(kv[0])):
+        if re.fullmatch(r"[A-Za-z\u0900-\u097F]+", w):
+            if re.search(r"(?<![\w\u0900-\u097F])" + re.escape(w) + r"(?![\w\u0900-\u097F])", text):
+                return n
+        elif w in text:  # Tamil / Bengali words: plain substring match
+            return n
+    return None
+
+
+def parse_yes_no(text):
+    t = " " + text + " "
+    n = has_any(t, [" " + w.strip() + " " for w in NO] + NO[3:6])
+    y = has_any(t, [" " + w.strip() + " " for w in YES])
+    if n and not y:
+        return False
+    if y and not n:
+        return True
+    return None
+
+
+# ----------------------------------------------------------------- agent 2
+
+def extract_symptoms(text):
+    t = " " + normalise(text) + " "
+    found = [s for s, kws in SYMPTOMS.items() if has_any(t, kws)]
+    return found
+
+
+def extract_duration_days(text):
+    t = normalise(text)
+    n = parse_number(t)
+    if n is None:
+        if has_any(t, ["kal se", "since yesterday", "कल से"]):
+            return 1
+        if has_any(t, ["aaj", "today", "आज"]):
+            return 0
+        return None
+    if has_any(t, ["hafte", "hafta", "week", "हफ्ते", "हफ़्ता", "வாரம்", "সপ্তাহ"]):
+        return n * 7
+    if has_any(t, ["mahine", "mahina", "month", "महीने", "மாதம்", "মাস"]):
+        return n * 30
+    return n
+
+
+def agent_symptoms(text):
+    t = " " + normalise(text) + " "
+    return {
+        "symptoms": extract_symptoms(text),
+        "duration_days": extract_duration_days(text),
+        "pregnant": has_any(t, [p for p in PREGNANT]),
+        "chronic": [k for k, kws in CHRONIC.items() if has_any(t, [" " + w + " " if len(w) <= 3 else w for w in kws])],
+        "shivering": has_any(t, ["kaanp", "kapkapi", "thand", "shiver", "chills", "कंप", "ठंड", "நடுக்கம்", "কাঁপুনি"]),
+    }
+
+
+# ----------------------------------------------------------------- agent 3
+
+def agent_danger(text):
+    t = " " + normalise(text) + " "
+    return [k for k, kws in DANGER.items() if has_any(t, kws)]
+
+
+def triage(rec):
+    """rec keys: age, symptoms, duration_days, danger, pregnant, chronic, shivering.
+    Returns (level, reasons). Tuned to over-warn: when unsure, go up one level."""
+    reasons = []
+    danger = rec.get("danger") or []
+    if danger:
+        reasons.append("danger sign: " + ", ".join(sorted(set(danger))))
+        return "red", reasons
+    s = rec.get("symptoms") or []
+    age = rec.get("age")
+    dur = rec.get("duration_days")
+    level = "green"
+    if s:
+        level = "green"
+    if "fever" in s and (dur or 0) >= 3:
+        level = "amber"
+        reasons.append("fever for 3 or more days")
+    elif "fever" in s and rec.get("shivering"):
+        level = "amber"
+        reasons.append("fever with shivering")
+    if len(s) >= 3:
+        level = "amber"
+        reasons.append("3 or more symptoms together")
+    if "dizziness" in s and "headache" in s:
+        level = "amber"
+        reasons.append("headache with dizziness")
+    if "fever" in s and ("vomiting" in s or "diarrhoea" in s):
+        level = "amber"
+        reasons.append("fever with vomiting or loose motions")
+    if ("vomiting" in s and "diarrhoea" in s):
+        level = "amber"
+        reasons.append("vomiting with loose motions (dehydration risk)")
+    if (dur or 0) >= 7:
+        level = "amber"
+        reasons.append("symptoms lasting a week or more")
+    if age is not None and (age < 5 or age >= 60) and s:
+        level = "amber" if level == "green" else level
+        reasons.append("age group at higher risk")
+    if rec.get("chronic") and s:
+        level = "amber"
+        reasons.append("existing " + "/".join(rec["chronic"]) + " with new symptoms")
+    if rec.get("pregnant") and s:
+        # pregnancy with headache+dizziness (possible pre-eclampsia) or any fever is escalated
+        if ("headache" in s and "dizziness" in s) or "fever" in s or "stomach_pain" in s:
+            reasons.append("pregnancy with warning symptoms")
+            return "red", reasons
+        level = "amber"
+        reasons.append("pregnancy with symptoms")
+    if (age is not None and age < 2 and "fever" in s):
+        reasons.append("infant with fever")
+        return "red", reasons
+    if not s:
+        reasons.append("no clear symptom understood, human check advised")
+        level = "amber"
+    return level, reasons
+
+
+# ----------------------------------------------------------------- agent 4
+
+ADVICE = {
+    "hi": {
+        "red": "Aaj hi doctor ko dikhaiye. Aapke lakshan gambhir ho sakte hain. Doctor ko khabar de di gayi hai, wahi pakka batayenge.",
+        "amber": "Is hafte apne PHC ya doctor ke paas jaiye. Tab tak aaram kijiye aur paani piyen. Doctor ko khabar de di gayi hai.",
+        "green": "Ghar par aaram kijiye, paani aur ORS piyen. Agar dikkat badhe to turant doctor ko dikhaiye. Doctor pakka batayenge.",
+    },
+    "hi_dev": {
+        "red": "आज ही डॉक्टर को दिखाइए। लक्षण गंभीर हो सकते हैं। डॉक्टर को खबर दे दी गई है, वही पक्का बताएँगे।",
+        "amber": "इस हफ्ते अपने PHC या डॉक्टर के पास जाइए। तब तक आराम कीजिए और पानी पीजिए। डॉक्टर को खबर दे दी गई है।",
+        "green": "घर पर आराम कीजिए, पानी और ORS पीजिए। तकलीफ बढ़े तो तुरंत डॉक्टर को दिखाइए। डॉक्टर पक्का बताएँगे।",
+    },
+    "ta": {
+        "red": "இன்றே மருத்துவரைப் பாருங்கள். அறிகுறிகள் தீவிரமாக இருக்கலாம். மருத்துவருக்குத் தகவல் அனுப்பப்பட்டது, அவரே உறுதி செய்வார்.",
+        "amber": "இந்த வாரம் அருகிலுள்ள ஆரம்ப சுகாதார நிலையத்திற்குச் செல்லுங்கள். அதுவரை ஓய்வெடுத்து தண்ணீர் குடியுங்கள்.",
+        "green": "வீட்டில் ஓய்வெடுங்கள், தண்ணீர் மற்றும் ORS குடியுங்கள். அதிகமானால் உடனே மருத்துவரைப் பாருங்கள்.",
+    },
+    "bn": {
+        "red": "আজই ডাক্তার দেখান। লক্ষণ গুরুতর হতে পারে। ডাক্তারকে খবর দেওয়া হয়েছে, তিনিই নিশ্চিত করবেন।",
+        "amber": "এই সপ্তাহে স্বাস্থ্যকেন্দ্রে বা ডাক্তারের কাছে যান। ততক্ষণ বিশ্রাম নিন ও জল খান।",
+        "green": "বাড়িতে বিশ্রাম নিন, জল ও ORS খান। সমস্যা বাড়লে সঙ্গে সঙ্গে ডাক্তার দেখান।",
+    },
+    "en": {
+        "red": "Please see a doctor today. Your symptoms may be serious. The doctor has been alerted and will confirm.",
+        "amber": "Please visit your health centre this week. Rest and drink plenty of water until then. The doctor has been informed.",
+        "green": "Rest at home, drink water and ORS. If it gets worse, see a doctor right away. A doctor will confirm.",
+    },
+}
+
+PROMPTS = {
+    "hi": {
+        "name": "Naam aur umar bataiye.",
+        "confirm": "{name}, {age} saal. Theek hai?",
+        "ask_age": "Umar kitni hai?",
+        "complaint": "Kya taklif hai?",
+        "duration": "Kitne din se hai?",
+        "breath": "Saans lene me dikkat hai?",
+        "chest": "Seene me dard hai?",
+        "pregnant": "Kya aap garbhvati hain?",
+        "chronic": "Sugar ya BP ki bimari hai?",
+        "retry": "Maaf kijiye, dobara bataiye.",
+        "sent": "Doctor ko bhej diya gaya.",
+    },
+    "hi_dev": {
+        "name": "नाम और उम्र बताइए।",
+        "confirm": "{name}, {age} साल। ठीक है?",
+        "ask_age": "उम्र कितनी है?",
+        "complaint": "क्या तकलीफ है?",
+        "duration": "कितने दिन से है?",
+        "breath": "साँस लेने में दिक्कत है?",
+        "chest": "सीने में दर्द है?",
+        "pregnant": "क्या आप गर्भवती हैं?",
+        "chronic": "शुगर या बीपी की बीमारी है?",
+        "retry": "माफ़ कीजिए, दोबारा बताइए।",
+        "sent": "डॉक्टर को भेज दिया गया।",
+    },
+    "ta": {
+        "name": "பெயர் மற்றும் வயதைச் சொல்லுங்கள்.",
+        "confirm": "{name}, {age} வயது. சரியா?",
+        "ask_age": "வயது என்ன?",
+        "complaint": "என்ன பிரச்சனை?",
+        "duration": "எத்தனை நாளாக இருக்கிறது?",
+        "breath": "மூச்சு விட சிரமமா?",
+        "chest": "நெஞ்சு வலி இருக்கிறதா?",
+        "pregnant": "நீங்கள் கர்ப்பமாக இருக்கிறீர்களா?",
+        "chronic": "சர்க்கரை அல்லது இரத்த அழுத்த நோய் உள்ளதா?",
+        "retry": "மன்னிக்கவும், மீண்டும் சொல்லுங்கள்.",
+        "sent": "மருத்துவருக்கு அனுப்பப்பட்டது.",
+    },
+    "bn": {
+        "name": "নাম আর বয়স বলুন।",
+        "confirm": "{name}, {age} বছর। ঠিক আছে?",
+        "ask_age": "বয়স কত?",
+        "complaint": "কী সমস্যা?",
+        "duration": "কত দিন ধরে?",
+        "breath": "শ্বাস নিতে কষ্ট হচ্ছে?",
+        "chest": "বুকে ব্যথা আছে?",
+        "pregnant": "আপনি কি গর্ভবতী?",
+        "chronic": "সুগার বা প্রেশারের রোগ আছে?",
+        "retry": "দুঃখিত, আবার বলুন।",
+        "sent": "ডাক্তারকে পাঠানো হয়েছে।",
+    },
+    "en": {
+        "name": "Please tell me the name and age.",
+        "confirm": "{name}, {age} years. Is that right?",
+        "ask_age": "How old is the patient?",
+        "complaint": "What is the problem?",
+        "duration": "For how many days?",
+        "breath": "Any trouble breathing?",
+        "chest": "Any chest pain?",
+        "pregnant": "Is the patient pregnant?",
+        "chronic": "Any sugar or blood pressure illness?",
+        "retry": "Sorry, please say that again.",
+        "sent": "Sent to the doctor.",
+    },
+}
+
+SPEECH_LANG = {"hi": "hi-IN", "hi_dev": "hi-IN", "ta": "ta-IN", "bn": "bn-IN", "te": "te-IN", "en": "en-IN"}
+
+
+def prompt_key(lang, script):
+    if lang == "hi":
+        return "hi" if script == "latin" else "hi_dev"
+    return lang if lang in PROMPTS else "hi"
+
+
+def agent_advice(level, lang, script):
+    key = prompt_key(lang, script)
+    return ADVICE.get(key, ADVICE["hi"])[level]

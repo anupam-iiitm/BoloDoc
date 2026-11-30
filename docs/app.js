@@ -1,0 +1,118 @@
+// Bol-Doctor worker app. Voice in (Web Speech API), voice out (speechSynthesis).
+// If the browser has no speech recognition, the typed box works the same way.
+const $ = id => document.getElementById(id);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let session = null, listening = false, rec = null, busy = false;
+
+const DEMOS = {
+  amber: { lang: 'hi', lines: ['Savitri Devi 45', 'haan', 'do din se bukhar hai, sar me dard hai, chakkar jaisa lagta hai', 'nahi', 'nahi', 'nahi', 'nahi'] },
+  red:   { lang: 'hi', lines: ['Ramesh Kumar 58', 'haan', 'seene me dard hai aur saans phool rahi hai'] },
+  green: { lang: 'hi', lines: ['Meena 7', 'haan', 'ek din se halki khansi hai', 'nahi', 'nahi'] },
+  ta:    { lang: 'ta', lines: ['லட்சுமி 38', 'ஆம்', 'மூன்று நாளாக காய்ச்சல் மற்றும் தலைவலி', 'இல்லை', 'இல்லை', 'இல்லை', 'இல்லை'] },
+  bn:    { lang: 'bn', lines: ['রহিম 52', 'হ্যাঁ', 'দুই দিন ধরে জ্বর আর বমি', 'না', 'না', 'না', 'না'] },
+};
+
+function speak(text, lang) {
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = lang || 'hi-IN';
+  speechSynthesis.speak(u);
+}
+
+function render(r) {
+  $('bot').textContent = r.say;
+  $('options').innerHTML = '';
+  (r.options || []).forEach(o => {
+    const b = document.createElement('button');
+    b.textContent = o.replace('_', ' ');
+    b.onclick = () => send(o, 1.0, true);
+    $('options').appendChild(b);
+  });
+  const rc = r.record || {};
+  const pills = a => (a || []).map(x => '<span class="pill">' + x.replace('_', ' ') + '</span>').join('') || '-';
+  $('record').innerHTML =
+    '<dt>Name</dt><dd>' + (rc.name || '-') + '</dd><dt>Age</dt><dd>' + (rc.age ?? '-') + '</dd>' +
+    '<dt>Symptoms</dt><dd>' + pills(rc.symptoms) + '</dd>' +
+    '<dt>Days</dt><dd>' + (rc.duration_days ?? '-') + '</dd>' +
+    '<dt>Danger signs</dt><dd>' + ((rc.danger || []).map(x => '<span class="pill danger">' + x.replace('_', ' ') + '</span>').join('') || '-') + '</dd>';
+  if (r.done && r.result) {
+    const x = r.result, el = $('result');
+    const title = { red: 'See a doctor TODAY', amber: 'Visit the health centre this week', green: 'Rest at home' }[x.level];
+    el.className = 'result ' + x.level; el.hidden = false;
+    el.innerHTML = '<h2>' + title + '</h2><p>' + x.advice + '</p><small>Why: ' + x.reasons.join('; ') +
+      '. Sent to the doctor. Not a diagnosis.</small>';
+    $('mic').disabled = true;
+    el.scrollIntoView({ block: 'end', behavior: 'smooth' });
+  }
+  speak(r.say, r.lang);
+}
+
+async function post(url, body) {
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return res.json();
+}
+
+async function start(lang) {
+  $('result').hidden = true; $('you').hidden = true;
+  const r = await post('/api/start', { lang: lang || $('lang').value });
+  session = r.session;
+  $('mic').disabled = !SR;
+  $('status').textContent = SR ? 'Tap the mic and speak' : 'This browser has no speech recognition, type below';
+  render(r);
+  return r;
+}
+
+async function send(text, confidence, fromButton) {
+  if (!session || busy) return;
+  busy = true;
+  $('you').hidden = false; $('you').textContent = text;
+  const lang = $('lang').value;
+  const WORDS = {
+    yes: { hi: 'haan', hi_dev: 'हाँ', ta: 'ஆம்', bn: 'হ্যাঁ', en: 'yes' },
+    no:  { hi: 'nahi', hi_dev: 'नहीं', ta: 'இல்லை', bn: 'না', en: 'no' },
+  };
+  // answer buttons send the spoken word for the chosen language
+  const t = (fromButton && WORDS[text]) ? WORDS[text][lang] : text;
+  const r = await post('/api/turn', { session, text: t, confidence, lang });
+  busy = false;
+  render(r);
+}
+
+function listen() {
+  if (!SR || !session) return;
+  if (listening) { rec && rec.stop(); return; }
+  rec = new SR();
+  const langs = { hi: 'hi-IN', hi_dev: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', en: 'en-IN' };
+  rec.lang = langs[$('lang').value] || 'hi-IN';
+  rec.interimResults = true; rec.maxAlternatives = 1;
+  rec.onstart = () => { listening = true; $('mic').classList.add('listening'); $('status').textContent = 'Listening...'; };
+  rec.onresult = e => {
+    const res = e.results[e.results.length - 1];
+    $('you').hidden = false; $('you').textContent = res[0].transcript;
+    if (res.isFinal) send(res[0].transcript, res[0].confidence);
+  };
+  rec.onerror = e => { $('status').textContent = 'Mic problem (' + e.error + '). You can type instead.'; };
+  rec.onend = () => { listening = false; $('mic').classList.remove('listening'); if (!busy) $('status').textContent = 'Tap the mic and speak'; };
+  rec.start();
+}
+
+async function playDemo(name) {
+  const d = DEMOS[name];
+  $('lang').value = d.lang;
+  speechSynthesis && speechSynthesis.cancel();
+  await start(d.lang);
+  for (const line of d.lines) {
+    await new Promise(r => setTimeout(r, 1500));
+    if ($('result').hidden === false) break;
+    // show the "speech" arriving word by word, like live recognition
+    const words = line.split(' '); $('you').hidden = false; $('you').textContent = '';
+    for (const w of words) { $('you').textContent += (w + ' '); await new Promise(r => setTimeout(r, 110)); }
+    await send(line, 0.9);
+  }
+}
+
+$('newBtn').onclick = () => start();
+$('mic').onclick = listen;
+$('typeForm').onsubmit = e => { e.preventDefault(); const v = $('typed').value.trim(); $('typed').value = ''; if (v) send(v, 1.0); };
+document.querySelectorAll('[data-demo]').forEach(b => b.onclick = () => playDemo(b.dataset.demo));

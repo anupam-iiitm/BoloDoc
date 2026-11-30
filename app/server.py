@@ -220,6 +220,33 @@ def options_for(s, symptoms=False):
             "pregnant": ["yes", "no"], "chronic": ["yes", "no"], "duration": ["1", "2", "3", "7"]}.get(s["step"], [])
 
 
+def handle(method, path, b=None):
+    """Transport-free router. Used by the HTTP server below and by the in-browser (Pyodide) build in docs/."""
+    b = b or {}
+    path = path.split("?")[0]
+    if method == "GET" and path == "/api/cases":
+        order = {"red": 0, "amber": 1, "green": 2}
+        with LOCK:
+            cs = sorted(CASES, key=lambda c: (order[c["level"]], c["time"]))
+        return 200, json.dumps(cs)
+    if method == "POST" and path == "/api/start":
+        lang = b.get("lang", "hi")
+        script = "native" if lang in ("hi_dev", "ta", "bn", "te") else "latin"
+        base = "hi" if lang == "hi_dev" else lang
+        with LOCK:
+            s = new_session(base, script)
+        return 200, json.dumps(reply(s, say(s, "name")))
+    if method == "POST" and path == "/api/turn":
+        with LOCK:
+            out = turn(b.get("session"), b.get("text", ""), b.get("confidence", 1.0), b.get("lang", "hi"))
+        return 200, json.dumps(out)
+    if method == "POST" and path == "/api/reset":
+        with LOCK:
+            seed_cases()
+        return 200, json.dumps({"ok": True})
+    return 404, json.dumps({"error": "not found"})
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -239,10 +266,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?")[0]
         if path == "/api/cases":
-            order = {"red": 0, "amber": 1, "green": 2}
-            with LOCK:
-                cs = sorted(CASES, key=lambda c: (order[c["level"]], c["time"]), reverse=False)
-            return self.send(200, json.dumps(cs))
+            code, out = handle("GET", path)
+            return self.send(code, out)
         files = {"/": "index.html", "/doctor": "doctor.html", "/app.js": "app.js", "/doctor.js": "doctor.js", "/style.css": "style.css"}
         if path in files:
             ctype = {"html": "text/html", "js": "application/javascript", "css": "text/css"}[files[path].rsplit(".", 1)[1]]
@@ -256,22 +281,8 @@ class Handler(BaseHTTPRequestHandler):
             b = self.body()
         except Exception:
             return self.send(400, json.dumps({"error": "bad json"}))
-        if path == "/api/start":
-            lang = b.get("lang", "hi")
-            script = "native" if lang in ("hi_dev", "ta", "bn", "te") else "latin"
-            base = "hi" if lang == "hi_dev" else lang
-            with LOCK:
-                s = new_session(base, script)
-            return self.send(200, json.dumps(reply(s, say(s, "name"))))
-        if path == "/api/turn":
-            with LOCK:
-                out = turn(b.get("session"), b.get("text", ""), b.get("confidence", 1.0), b.get("lang", "hi"))
-            return self.send(200, json.dumps(out))
-        if path == "/api/reset":
-            with LOCK:
-                seed_cases()
-            return self.send(200, json.dumps({"ok": True}))
-        self.send(404, json.dumps({"error": "not found"}))
+        code, out = handle("POST", path, b)
+        return self.send(code, out)
 
 
 def main():
