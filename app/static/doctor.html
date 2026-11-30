@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bol-Doctor | Doctor dashboard</title><link rel="stylesheet" href="/style.css"></head>
+<title>Bol-Doctor | Doctor dashboard</title><link rel="stylesheet" href="/style.css"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#0f766e"></head>
 <body>
 <header class="top"><div class="brand"><span class="logo">
  <svg viewBox="0 0 24 24" width="22" height="22" fill="#fff"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4z"/></svg></span>
@@ -11,7 +11,7 @@
 <div class="stats" id="stats"></div>
 <section class="panel">
 <h3 style="margin-top:0">Incoming cases <span class="hint" id="count"></span></h3>
-<div class="tablewrap"><table><thead><tr><th>Level</th><th>Time</th><th>Patient</th><th>Symptoms and danger signs</th><th>Why</th><th>Patient said</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="tablewrap"><table><thead><tr><th>Level</th><th>Time</th><th>Patient</th><th>Symptoms and danger signs</th><th>Why</th><th>Patient said</th><th>Doctor action (closes the loop to the ASHA)</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div id="empty" class="empty" hidden>No cases yet. Run a demo patient on the worker app and it will appear here.</div>
 <p class="hint">Decision support only. Bol-Doctor never diagnoses. The doctor confirms every case.</p>
 </section></main>

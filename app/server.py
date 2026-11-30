@@ -22,6 +22,31 @@ STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 LOCK = threading.RLock()
 SESSIONS = {}
 CASES = []
+AUDIT = []  # who did what, when (no patient speech is logged here)
+ALERT_WEBHOOK = os.environ.get("ALERT_WEBHOOK_URL", "").strip()  # optional: POST each red case as JSON. Unset by default.
+ACTIONS = {"ack": "Doctor acknowledged", "call": "Doctor will call the ASHA worker", "refer": "Refer now: call 108 for transport",
+           "clinic": "Come to the health centre today", "ok": "Doctor agrees with the level", "raise": "Doctor raised the level to RED"}
+
+
+def audit(who, what, case_id=""):
+    AUDIT.append({"t": time.strftime("%H:%M:%S"), "who": who, "what": what, "case": case_id})
+    del AUDIT[:-200]
+
+
+def send_alert(case):
+    """Optional real alert channel. Does nothing unless ALERT_WEBHOOK_URL is set. Never blocks or breaks the intake."""
+    if not ALERT_WEBHOOK or case["level"] != "red":
+        return
+    def run():
+        try:
+            import urllib.request
+            body = json.dumps({"text": "Bol-Doctor RED case %s: %s, age %s. Reasons: %s" % (case["id"], case["name"], case["age"], "; ".join(case["reasons"])), "case": case}).encode()
+            req = urllib.request.Request(ALERT_WEBHOOK, data=body, headers={"Content-Type": "application/json"})
+            urllib.request.urlopen(req, timeout=5)
+            audit("system", "alert webhook sent", case["id"])
+        except Exception:
+            audit("system", "alert webhook failed", case["id"])
+    threading.Thread(target=run, daemon=True).start()
 
 STEPS = ["name", "confirm", "complaint", "duration", "breath", "chest", "pregnant", "chronic", "done"]
 CONF_MIN = 0.45  # below this the answer is re-asked
@@ -91,12 +116,14 @@ def next_question_step(s):
 def finish(s):
     r = s["rec"]
     level, reasons = A.triage(r)
-    advice = A.agent_advice(level, s["lang"], s["script"])
+    advice = A.agent_advice(level, s["lang"], s["script"], r["danger"])
     case = {"id": uuid.uuid4().hex[:6], "time": now_str(), "name": r["name"] or "Unknown", "age": r["age"],
             "level": level, "symptoms": r["symptoms"], "danger": r["danger"], "duration_days": r["duration_days"],
-            "lang": s["lang"], "said": r["said"], "reasons": reasons}
+            "lang": s["lang"], "said": r["said"], "reasons": reasons, "status": "new", "response": "", "consent": bool(s.get("consent", True))}
     with LOCK:
         CASES.append(case)
+        audit("asha", "case created (%s)" % level, case["id"])
+    send_alert(case)
     s["step"] = "done"
     result = {"level": level, "reasons": reasons, "advice": advice, "case_id": case["id"]}
     return reply(s, advice + " " + say(s, "sent"), done=True, result=result)
@@ -109,6 +136,7 @@ def turn(sid, text, confidence=1.0, lang_hint="hi"):
     text = (text or "").strip()
     r = s["rec"]
     if confidence is not None and confidence < CONF_MIN or not text:
+        r["unclear"] = r.get("unclear", 0) + 1
         s["fails"] += 1
         if s["fails"] >= 2:
             s["fails"] = 0
@@ -122,9 +150,14 @@ def turn(sid, text, confidence=1.0, lang_hint="hi"):
     s["lang"], s["script"] = lang, script
     r["said"].append(text)
     # Agent 3 first: a danger word anywhere skips the remaining questions.
-    danger = A.agent_danger(text)
+    dx = A.agent_danger_ex(text)
+    danger = dx["found"]
+    if dx["negated"]:
+        r.setdefault("denied", [])
+        r["denied"] = sorted(set(r["denied"] + dx["negated"]))
     if danger:
         r["danger"] = sorted(set(r["danger"] + danger))
+        r["danger_uncertain"] = sorted(set(r.get("danger_uncertain", []) + dx["uncertain"]))
         # still capture symptoms and name context so the doctor sees the full picture
         sx = A.agent_symptoms(text)
         r["symptoms"] = sorted(set(r["symptoms"] + sx["symptoms"]))
@@ -240,8 +273,29 @@ def handle(method, path, b=None):
         with LOCK:
             out = turn(b.get("session"), b.get("text", ""), b.get("confidence", 1.0), b.get("lang", "hi"))
         return 200, json.dumps(out)
+    if method == "POST" and path == "/api/action":
+        with LOCK:
+            for c in CASES:
+                if c["id"] == b.get("id") and b.get("action") in ACTIONS:
+                    c["status"] = "acknowledged" if b["action"] != "raise" else "escalated"
+                    c["response"] = ACTIONS[b["action"]] + ((": " + str(b.get("note"))[:200]) if b.get("note") else "")
+                    if b["action"] == "raise":
+                        c["level"] = "red"
+                    audit("doctor", b["action"], c["id"])
+                    return 200, json.dumps(c)
+        return 404, json.dumps({"error": "no such case"})
+    if method == "POST" and path == "/api/status":
+        with LOCK:
+            for c in CASES:
+                if c["id"] == b.get("id"):
+                    return 200, json.dumps({"status": c["status"], "response": c["response"], "level": c["level"]})
+        return 404, json.dumps({"error": "no such case"})
+    if method == "GET" and path == "/api/audit":
+        with LOCK:
+            return 200, json.dumps(AUDIT)
     if method == "POST" and path == "/api/reset":
         with LOCK:
+            audit("user", "all local data deleted")
             seed_cases()
         return 200, json.dumps({"ok": True})
     return 404, json.dumps({"error": "not found"})
@@ -265,12 +319,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
-        if path == "/api/cases":
+        if path in ("/api/cases", "/api/audit"):
             code, out = handle("GET", path)
             return self.send(code, out)
-        files = {"/": "index.html", "/doctor": "doctor.html", "/app.js": "app.js", "/doctor.js": "doctor.js", "/style.css": "style.css"}
+        files = {"/": "index.html", "/doctor": "doctor.html", "/app.js": "app.js", "/doctor.js": "doctor.js", "/style.css": "style.css",
+                 "/manifest.webmanifest": "manifest.webmanifest", "/sw.js": "sw.js", "/icon.svg": "icon.svg"}
         if path in files:
-            ctype = {"html": "text/html", "js": "application/javascript", "css": "text/css"}[files[path].rsplit(".", 1)[1]]
+            ctype = {"html": "text/html", "js": "application/javascript", "css": "text/css", "webmanifest": "application/manifest+json", "svg": "image/svg+xml"}[files[path].rsplit(".", 1)[1]]
             with open(os.path.join(STATIC, files[path]), "rb") as f:
                 return self.send(200, f.read(), ctype)
         self.send(404, "not found", "text/plain")

@@ -92,3 +92,8 @@ tr.red{background:#fff6f6}
 .badge{color:#fff;border-radius:999px;padding:4px 12px;font-weight:800;text-transform:uppercase;font-size:12px}
 .badge.red{background:var(--red)}.badge.amber{background:var(--amber)}.badge.green{background:var(--green)}
 .empty{padding:28px;text-align:center;color:var(--mute)}
+
+.consent{display:flex;gap:12px;align-items:center;justify-content:space-between;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:10px 12px;margin:10px 0;font-size:.9rem}
+.consent label{display:flex;gap:8px;align-items:flex-start}.small{padding:6px 10px;font-size:.8rem;white-space:nowrap}
+.loop{margin-top:10px;font-weight:600;font-size:.9rem;opacity:.85}.loop.got{color:#065f46}
+.acts{display:flex;flex-wrap:wrap;gap:4px}.acts button{font-size:.72rem;padding:4px 7px;border:1px solid #0f766e;background:#fff;color:#0f766e;border-radius:6px;cursor:pointer}

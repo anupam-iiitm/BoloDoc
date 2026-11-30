@@ -69,7 +69,7 @@ SYMPTOMS = {
     "vomiting": ["vomit", "ulti", "ulti hai", "उल्टी", "வாந்தி", "বমি"],
     "diarrhoea": ["loose motion", "dast", "diarrhea", "diarrhoea", "दस्त", "வயிற்றுப்போக்கு", "পাতলা পায়খানা", "ডায়রিয়া"],
     "weakness": ["weakness", "kamzori", "kamjori", "कमजोरी", "कमज़ोरी", "பலவீனம்", "দুর্বলতা"],
-    "body_pain": ["body pain", "badan dard", "badan me dard", "बदन दर्द", "शरीर दर्द", "உடல் வலி", "গা ব্যথা"],
+    "body_pain": ["body pain", "badan toot raha", "बदन टूट", "badan dard", "badan me dard", "बदन दर्द", "शरीर दर्द", "உடல் வலி", "গা ব্যথা"],
 }
 
 DANGER = {
@@ -104,6 +104,79 @@ HINDI_NUM = {
 }
 
 
+# ---- added danger signs (WHO / IMNCI / HBNC danger-sign families; mapping pending clinician review)
+DANGER["breathing_trouble"] += ["saans nahi aa", "saans nahi le", "sans nahi aa", "सांस नहीं आ", "साँस नहीं आ", "सांस नहीं ले", "साँस नहीं ले",
+                                "dam ghut", "दम घुट", "saans ruk", "saans phool", "saans lene me", "saans lene mein", "cannot breathe", "can't breathe", "short of breath", "hanf", "हांफ"]
+DANGER["chest_pain"] += ["seene mein", "chaati me dard", "chhati me dard", "dil me dard", "heart pain"]
+DANGER["unconscious"] += ["hosh nahi", "होश नहीं", "not responding", "unresponsive", "behoshi"]
+DANGER["bleeding"] += ["bahut khoon", "khoon beh", "khoon aa raha", "khoon aa rahi", "heavy bleeding"]
+DANGER.update({
+    "convulsion": ["convulsion", "jhatke", "jhatka", "ऐंठन", "झटके"],
+    "snakebite": ["snake", "saanp", "sanp", "सांप", "साँप", "सर्प", "பாம்பு", "সাপ"],
+    "severe_dehydration": ["no urine", "peshab nahi", "pesab nahi", "पेशाब नहीं", "sunken eyes", "aankhen dhans", "आंखें धंस",
+                           "paani nahi pi", "unable to drink", "cannot drink", "पानी नहीं पी", "ulti har baar", "vomits everything"],
+    "newborn_danger": ["not feeding", "not breastfeeding", "doodh nahi pi", "dudh nahi pi", "feeding nahi", "jaundice", "peela pad",
+                       "peeliya", "पीलिया", "baby is cold", "baby cold", "bachcha thanda", "बच्चा ठंडा", "navel pus", "umbilical"],
+    "suicidal": ["suicide", "kill myself", "end my life", "marna chahta", "marna chahti", "jaan dena", "jaan de dunga", "jaan de dungi",
+                 "jeena nahi", "आत्महत्या", "मरना चाहता", "मरना चाहती", "खुदकुशी", "khudkushi", "atmahatya", "தற்கொலை", "আত্মহত্যা"],
+    "stiff_neck": ["stiff neck", "gardan akad", "gardan me akad", "गर्दन अकड़", "गर्दन में अकड़न", "neck stiff"],
+    "stroke_signs": ["face droop", "mooh tedha", "munh tedha", "मुंह टेढ़ा", "slurred", "zubaan ladkhada", "one side weak", "ek taraf kamzori",
+                     "आधा शरीर", "paralysis", "lakwa", "लकवा"],
+    "poisoning": ["poison", "zeher", "zahar", "जहर", "ज़हर", "pesticide", "kida dawa"],
+})
+SYMPTOMS.update({
+    "palpitations": ["ghabrahat", "ghabrahat", "ghabra", "घबराहट", "dhadkan tez", "धड़कन तेज", "palpitation"],
+    "body_ache_colloquial": ["badan toot", "badan tut", "बदन टूट", "haath pair dard", "haath-pair dard", "body ache"],
+    "blurred_vision": ["blurred vision", "dhundhla", "धुंधला", "nazar dhundhli"],
+    "swelling": ["swelling", "sujan", "सूजन", "pair phool", "pairon me sujan"],
+})
+CHRONIC["tb"] = ["tb", "tuberculosis", "टीबी", "kshay", "क्षय"]
+POSTPARTUM = ["delivery", "prasav", "प्रसव", "baccha hua", "bachcha hua", "postpartum", "after birth"]
+
+PRE_NEG = {"no", "not", "without", "never", "bina", "बिना", "koi"}
+POST_NEG = {"nahi", "nahin", "nhi", "नहीं", "नही", "இல்லை", "illai", "illa", "না", "no", "not", "nei", "nai"}
+UNCERTAIN = {"shayad", "maybe", "perhaps", "lagta", "thoda", "thodi", "kabhi", "kind", "jaisa", "jaisi", "might", "possibly",
+             "शायद", "लगता", "थोड़ा", "थोड़ी", "कभी", "ஒருவேளை", "হয়তো", "bit"}
+CLAUSE_SPLIT = re.compile(r"[|]|\b(?:par|lekin|magar|but|and|aur|however|though)\b|(?<![\w])(?:पर|लेकिन|मगर|और|परंतु)(?![\w])")
+PROXY = ["unki", "uski", "unka", "uska", "meri maa", "mere pita", "mera beta", "meri beti", "bachcha", "baccha", "patient ka", "patient ki",
+         "his ", "her ", "my mother", "my father", "my son", "my daughter", "my child", "my baby", "मेरी माँ", "मेरे पिता", "बच्चा", "उनकी", "उसकी"]
+
+
+def prep(text):
+    """Lowercase, ascii digits, keep clause breaks (commas, full stops) as '|'."""
+    t = text.lower().strip().translate(DIGITS)
+    t = re.sub(r"[,.;!?\n]", " | ", t)
+    t = re.sub(r"[\"'():\[\]]", " ", t)
+    return re.sub(r"[ \t]+", " ", t)
+
+
+def scan(text, kws, neg=True):
+    """Find keywords in text. Returns (hit, uncertain, negated_only).
+    hit: at least one occurrence that is NOT negated.  uncertain: that occurrence was hedged ("shayad", "maybe", "thoda").
+    negated_only: keyword present but every occurrence was negated ("no chest pain", "seene me dard nahi")."""
+    t = prep(text)
+    hit = unc = False
+    seen = False
+    for clause in CLAUSE_SPLIT.split(t):
+        c = " " + clause.strip() + " "
+        for kw in kws:
+            start = 0
+            while True:
+                i = c.find(kw, start)
+                if i < 0:
+                    break
+                start = i + max(1, len(kw))
+                seen = True
+                before = c[:i].split()[-3:]
+                after = c[i + len(kw):].split()[:4]
+                if neg and (any(w in PRE_NEG for w in before[-2:]) or any(w in POST_NEG for w in after)):
+                    continue
+                hit = True
+                if any(w in UNCERTAIN for w in before + c[i + len(kw):].split()[:3]):
+                    unc = True
+    return hit, unc, (seen and not hit)
+
+
 def has_any(text, words):
     return any(w in text for w in words)
 
@@ -135,9 +208,7 @@ def parse_yes_no(text):
 # ----------------------------------------------------------------- agent 2
 
 def extract_symptoms(text):
-    t = " " + normalise(text) + " "
-    found = [s for s, kws in SYMPTOMS.items() if has_any(t, kws)]
-    return found
+    return [s for s, kws in SYMPTOMS.items() if scan(text, kws)[0]]
 
 
 def extract_duration_days(text):
@@ -161,7 +232,8 @@ def agent_symptoms(text):
     return {
         "symptoms": extract_symptoms(text),
         "duration_days": extract_duration_days(text),
-        "pregnant": has_any(t, [p for p in PREGNANT]),
+        "pregnant": scan(text, PREGNANT)[0],
+        "proxy": has_any(" " + normalise(text) + " ", PROXY),
         "chronic": [k for k, kws in CHRONIC.items() if has_any(t, [" " + w + " " if len(w) <= 3 else w for w in kws])],
         "shivering": has_any(t, ["kaanp", "kapkapi", "thand", "shiver", "chills", "कंप", "ठंड", "நடுக்கம்", "কাঁপুনি"]),
     }
@@ -169,9 +241,44 @@ def agent_symptoms(text):
 
 # ----------------------------------------------------------------- agent 3
 
-def agent_danger(text):
+def agent_danger_ex(text):
+    """Returns {"found": [...], "uncertain": [...], "negated": [...]}.
+    Uncertain mentions ("shayad seene me dard") still count as danger: a missed red is worse than a false red."""
+    found, unc, neg = [], [], []
+    for k, kws in DANGER.items():
+        hit, u, n = scan(text, kws)
+        if hit:
+            found.append(k)
+            if u:
+                unc.append(k)
+        elif n:
+            neg.append(k)
     t = " " + normalise(text) + " "
-    return [k for k, kws in DANGER.items() if has_any(t, kws)]
+    if "bleeding" in found and has_any(t, POSTPARTUM):
+        found.append("postpartum_bleeding")
+    return {"found": sorted(set(found)), "uncertain": sorted(set(unc)), "negated": sorted(set(neg))}
+
+
+def agent_danger(text):
+    return agent_danger_ex(text)["found"]
+
+
+RULE_SRC = {
+    "breathing_trouble": "WHO/IMNCI danger sign family: difficult or fast breathing",
+    "chest_pain": "WHO adult emergency triage family: chest pain",
+    "bleeding": "WHO danger signs: heavy or abnormal bleeding",
+    "postpartum_bleeding": "WHO maternal danger sign family: bleeding after delivery (ASHA/HBNC)",
+    "unconscious": "WHO/IMNCI general danger sign: unconscious or lethargic",
+    "seizure": "WHO/IMNCI general danger sign: convulsions",
+    "convulsion": "WHO/IMNCI general danger sign: convulsions",
+    "snakebite": "India national snakebite guidance family: any bite is an emergency",
+    "severe_dehydration": "IMNCI dehydration signs: sunken eyes, no urine, unable to drink",
+    "newborn_danger": "NHM HBNC newborn danger sign family: not feeding, cold, jaundice, umbilical pus",
+    "suicidal": "Mental health emergency: refer now; Tele-MANAS 14416",
+    "stiff_neck": "WHO/IMNCI: fever with stiff neck, possible meningitis",
+    "stroke_signs": "Stroke warning signs: facial droop, one-sided weakness, slurred speech",
+    "poisoning": "Poisoning emergency: any ingestion of poison or pesticide",
+}
 
 
 def triage(rec):
@@ -180,8 +287,15 @@ def triage(rec):
     reasons = []
     danger = rec.get("danger") or []
     if danger:
-        reasons.append("danger sign: " + ", ".join(sorted(set(danger))))
+        unc = set(rec.get("danger_uncertain") or [])
+        for d in sorted(set(danger)):
+            why = "danger sign: " + d.replace("_", " ") + (" (said with doubt, treated as real)" if d in unc else "")
+            if d in RULE_SRC:
+                why += " [" + RULE_SRC[d] + "]"
+            reasons.append(why)
         return "red", reasons
+    if "fever" in (rec.get("symptoms") or []) and (rec.get("symptoms") or []) and "stiff_neck" in danger:
+        pass
     s = rec.get("symptoms") or []
     age = rec.get("age")
     dur = rec.get("duration_days")
@@ -225,6 +339,35 @@ def triage(rec):
     if (age is not None and age < 2 and "fever" in s):
         reasons.append("infant with fever")
         return "red", reasons
+    # age bands (IMNCI-style: under-5s and infants are escalated sooner)
+    if age is not None and age < 1 and s:
+        reasons.append("infant (under 1 year) with symptoms")
+        return "red", reasons
+    if age is not None and age < 5:
+        if "fever" in s and (dur or 0) >= 2:
+            level = "amber"
+            reasons.append("child under 5 with fever for 2 or more days [IMNCI]")
+        if "diarrhoea" in s or "vomiting" in s:
+            level = "amber"
+            reasons.append("child under 5 with diarrhoea or vomiting: dehydration risk, give ORS [IMNCI]")
+    if age is not None and age >= 60 and "fever" in s and "cough" in s:
+        level = "amber"
+        reasons.append("elderly with fever and cough: pneumonia risk")
+    # chronic conditions
+    ch = rec.get("chronic") or []
+    if "tb" in ch or ("cough" in s and (dur or 0) >= 14):
+        level = "amber"
+        reasons.append("cough for 2 or more weeks or TB history: TB screening advised")
+    if "blood_pressure" in ch and "headache" in s and "dizziness" in s:
+        reasons.append("known blood pressure with headache and dizziness")
+        return "red", reasons
+    if rec.get("pregnant") and ("blurred_vision" in s or "swelling" in s or "headache" in s):
+        reasons.append("pregnancy with headache, blurred vision or swelling: possible pre-eclampsia [WHO maternal danger signs]")
+        return "red", reasons
+    # fail-safe: unclear speech never defaults to green
+    if (rec.get("unclear") or 0) >= 3 and level == "green":
+        level = "amber"
+        reasons.append("speech was unclear 3 or more times, escalated for a human check")
     if not s:
         reasons.append("no clear symptom understood, human check advised")
         level = "amber"
@@ -338,6 +481,10 @@ def prompt_key(lang, script):
     return lang if lang in PROMPTS else "hi"
 
 
-def agent_advice(level, lang, script):
+def agent_advice(level, lang, script, danger=None):
     key = prompt_key(lang, script)
+    if danger and "suicidal" in danger:
+        return {"en": "You are not alone. Please stay with the patient and call Tele-MANAS 14416 now. The doctor has been alerted.",
+                "hi_dev": "आप अकेले नहीं हैं। मरीज़ के साथ रहिए और अभी टेली-मानस 14416 पर कॉल कीजिए। डॉक्टर को खबर दे दी गई है।"}.get(
+            key, "Marij ke saath rahiye aur abhi Tele-MANAS 14416 par call kijiye. Doctor ko khabar de di gayi hai.")
     return ADVICE.get(key, ADVICE["hi"])[level]

@@ -76,6 +76,19 @@ The front end (`app/static/`) is plain HTML and JavaScript.
 - The vocabulary covers common symptoms in Hindi, Tamil, Bengali, English and Hinglish. Telugu and Marathi are next.
 - Cases live in memory, so they are lost on restart. A launch version needs a store with consent and privacy controls.
 
+## What is built vs roadmap
+
+Built and tested (`python3 -m unittest discover -s tests`, 18 tests):
+- Negation- and uncertainty-aware danger-sign detection in Hindi, Hinglish, Tamil, Bengali, English, with 13 danger-sign classes (see `CLINICAL_RULES.md`); every decision shows its reason and rule family.
+- Fail-safe: unclear speech and unknown symptoms never give green.
+- Verbal-consent gate, delete-all button, in-memory audit log, no data leaves the server (`PRIVACY.md`).
+- Doctor dashboard with one-tap actions (acknowledge, will call, refer 108, come today, raise to red) that show back on the ASHA's screen (closed loop).
+- Optional alert webhook for red cases (`ALERT_WEBHOOK_URL`, off by default; the app starts with no keys).
+- Installable web app shell (manifest and service worker): screens reopen without network. Speech recognition still needs internet in most browsers.
+- Evaluation script `python3 eval/run_eval.py` with per-sign sensitivity on author-written synthetic cases (`eval/RESULTS.md`). These numbers test the rules, not clinical truth.
+
+Roadmap, NOT built: encrypted offline storage and sync queue, worker login, vitals entry (SpO2, BP, glucose, MUAC), FHIR-lite export, ABDM/HMIS/RCH integration, supervisor analytics, more languages (Telugu, Marathi), real SMS/WhatsApp gateway, clinician validation.
+
 ## Launch plan
 
 1. **Weeks 1 to 4:** clinical review of the rules with 2 doctors and an ASHA supervisor; widen vocabulary from recorded village speech (with consent); add Telugu and Marathi.
@@ -88,7 +101,9 @@ The front end (`app/static/`) is plain HTML and JavaScript.
 ```
 app/agents.py        the four agents (language, symptoms, danger, advice)
 app/server.py        question flow, doctor case list, HTTP routes (standard library only)
-app/static/          worker app, doctor dashboard
+app/static/          worker app, doctor dashboard, PWA manifest and service worker
+eval/                synthetic labelled cases and sensitivity report
+PRIVACY.md, CLINICAL_RULES.md
 tests/               unit tests for triage rules, languages, low-confidence handling
 Dockerfile, docker-compose.yml
 ```
@@ -102,3 +117,6 @@ The multi-agent approach follows an earlier project, Medico Assist (multi-agent,
 ## Live demo build
 
 `sh build_pages.sh` regenerates `docs/` (served by GitHub Pages). `docs/py/` holds copies of `app/agents.py` and `app/server.py`; `pybridge.js` loads them into Pyodide and routes `/api/*` calls to `server.handle()`. The doctor view reads cases from `localStorage`, so open it in the same browser.
+
+
+**Source for the ASHA count:** about 10.29 lakh ASHAs, Press Information Bureau, Ministry of Health and Family Welfare release (PRID 2045385): https://www.pib.gov.in/PressReleseDetailm.aspx?PRID=2045385&lang=2&reg=3

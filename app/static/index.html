@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bol-Doctor | Voice-first triage for ASHA workers</title>
 <meta name="description" content="Speak. Record. Triage. A voice-first health intake and triage helper for India's ASHA workers, in Hindi, Tamil, Bengali and English.">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#0f766e">
 </head>
 <body>
 <header class="top">
@@ -41,6 +41,8 @@
       </select>
       <button id="newBtn" class="primary">New patient</button>
     </div>
+    <div class="consent"><label><input type="checkbox" id="consent"> The patient (or family) has agreed, in their own language, to this health record being made and sent to the doctor.</label>
+      <button id="wipe" type="button" class="ghost small">Delete all data</button></div>
 
     <div class="chat">
       <div class="who">Bol-Doctor</div>
@@ -80,6 +82,9 @@
         <button data-demo="green" class="ghost"><b class="dot green"></b>Child, mild cough</button>
         <button data-demo="ta" class="ghost"><b class="dot amber"></b>Tamil patient</button>
         <button data-demo="bn" class="ghost"><b class="dot amber"></b>Bengali patient</button>
+        <button data-demo="preg" class="ghost"><b class="dot red"></b>Pregnant, swelling</button>
+        <button data-demo="baby" class="ghost"><b class="dot red"></b>Newborn not feeding</button>
+        <button data-demo="snake" class="ghost"><b class="dot red"></b>Snakebite</button>
       </div>
     </div>
   </aside>
@@ -93,7 +98,7 @@
     <div class="card"><b>3 &middot; Danger agent</b><p>Chest pain, breathlessness, blood, fits: skips every question and goes straight to red.</p></div>
     <div class="card"><b>4 &middot; Advice agent</b><p>Reads short advice back in the patient's language, then sends one line to the doctor.</p></div>
   </div>
-  <p class="foot">Decision support only. Bol-Doctor routes and records, it never diagnoses. Rule-based agents: explainable, fast, no keys.
+  <p class="foot">Decision support only. Not a medical device. In an emergency call 108. Bol-Doctor routes and records, it never diagnoses. Rule-based agents: explainable, fast, no keys.
      Open source: <a href="https://github.com/anupam-iiitm/BoloDoc">github.com/anupam-iiitm/BoloDoc</a></p>
 </section>
 <script src="/app.js"></script>
