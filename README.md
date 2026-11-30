@@ -10,6 +10,9 @@ in the patient's language, and sends a one-line summary to a doctor dashboard wi
 
 **It never diagnoses.** It routes and records. A doctor confirms every case.
 
+**Live demo:** https://anupam-iiitm.github.io/BoloDoc/ (the same Python backend runs in your browser via Pyodide, hosted free on GitHub Pages; allow ~10 s on first load). Doctor view: https://anupam-iiitm.github.io/BoloDoc/doctor.html
+**Pitch deck:** [BolDoctor_Pitch_Deck.pdf](BolDoctor_Pitch_Deck.pdf)
+
 ## Run it (no keys, no accounts)
 
 ```bash
@@ -94,3 +97,8 @@ Dockerfile, docker-compose.yml
 
 Anupam Shukla, ABV-IIITM Gwalior. GitHub: https://github.com/anupam-iiitm
 The multi-agent approach follows an earlier project, Medico Assist (multi-agent, LangGraph).
+
+
+## Live demo build
+
+`sh build_pages.sh` regenerates `docs/` (served by GitHub Pages). `docs/py/` holds copies of `app/agents.py` and `app/server.py`; `pybridge.js` loads them into Pyodide and routes `/api/*` calls to `server.handle()`. The doctor view reads cases from `localStorage`, so open it in the same browser.
