@@ -97,3 +97,11 @@ tr.red{background:#fff6f6}
 .consent label{display:flex;gap:8px;align-items:flex-start}.small{padding:6px 10px;font-size:.8rem;white-space:nowrap}
 .loop{margin-top:10px;font-weight:600;font-size:.9rem;opacity:.85}.loop.got{color:#065f46}
 .acts{display:flex;flex-wrap:wrap;gap:4px}.acts button{font-size:.72rem;padding:4px 7px;border:1px solid #0f766e;background:#fff;color:#0f766e;border-radius:6px;cursor:pointer}
+
+.training{background:#fef3c7;border:1px solid #f59e0b;color:#78350f;border-radius:10px;padding:8px 12px;font-weight:700;font-size:.85rem;margin:8px 0}
+body.redalert{background:#fee2e2}body.redalert .top{background:#991b1b}
+.callrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px;width:100%}
+.call{background:#fff;color:#b91c1c;font-weight:800;padding:14px 20px;border-radius:12px;text-decoration:none;font-size:1.1rem;border:2px solid #fff}
+.call.alt{background:transparent;color:#fff;border-color:#fff;font-size:.9rem}
+.result{flex-wrap:wrap}.callrow{flex-basis:100%}.callrow input{padding:6px;border-radius:8px;border:0}
+.consent input[type=checkbox]{flex:none;width:20px;height:20px;margin-top:2px}

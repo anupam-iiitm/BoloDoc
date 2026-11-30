@@ -54,6 +54,10 @@ function render(r) {
     el.className = 'result ' + x.level; el.hidden = false;
     el.innerHTML = '<div class="ring">' + icon + '</div><div><h2>' + title + '</h2><p>' + x.advice + '</p><small>Why: ' + x.reasons.join('; ') +
       '. Sent to the doctor. Not a diagnosis.</small></div>';
+    document.body.classList.toggle('redalert', x.level === 'red');
+    if (x.level === 'red') el.insertAdjacentHTML('beforeend', '<div class="callrow"><a class="call" href="tel:108">Call 108 (ambulance)</a><a class="call alt" href="tel:102">Call 102 (mother and child transport)</a></div>');
+    else el.insertAdjacentHTML('beforeend', '<div class="callrow"><label>Follow-up date <input type="date" id="fu"></label><span id="fumsg"></span></div>');
+    if ($('fu')) $('fu').onchange = () => { localStorage.setItem('bd_fu_' + x.case_id, $('fu').value);  $('fumsg').textContent = 'Saved on this phone'; };
     $('mic').disabled = true;
     if (x.case_id) pollStatus(x.case_id);
     el.scrollIntoView({ block: 'end', behavior: 'smooth' });
@@ -66,9 +70,10 @@ async function post(url, body) {
   return res.json();
 }
 
-async function start(lang) {
+async function start(lang, training) {
+  document.body.classList.remove('redalert'); $('training').hidden = !training;
   $('result').hidden = true; $('you').hidden = true;
-  const r = await post('/api/start', { lang: lang || $('lang').value });
+  const r = await post('/api/start', { lang: lang || $('lang').value, training: !!training });
   session = r.session;
   $('mic').disabled = !SR;
   $('status').textContent = SR ? 'Tap the mic and speak' : 'This browser has no speech recognition, type below';
@@ -114,7 +119,7 @@ async function playDemo(name) {
   const d = DEMOS[name];
   $('lang').value = d.lang;
   speechSynthesis && speechSynthesis.cancel();
-  await start(d.lang);
+  await start(d.lang, true);
   for (const line of d.lines) {
     await new Promise(r => setTimeout(r, 1500));
     if ($('result').hidden === false) break;

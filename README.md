@@ -87,7 +87,9 @@ Built and tested (`python3 -m unittest discover -s tests`, 18 tests):
 - Installable web app shell (manifest and service worker): screens reopen without network. Speech recognition still needs internet in most browsers.
 - Evaluation script `python3 eval/run_eval.py` with per-sign sensitivity on author-written synthetic cases (`eval/RESULTS.md`). These numbers test the rules, not clinical truth.
 
-Roadmap, NOT built: encrypted offline storage and sync queue, worker login, vitals entry (SpO2, BP, glucose, MUAC), FHIR-lite export, ABDM/HMIS/RCH integration, supervisor analytics, more languages (Telugu, Marathi), real SMS/WhatsApp gateway, clinician validation.
+Also built: red-result screen with Call 108 / 102 buttons, follow-up date on amber/green, training-mode flag for demo patients.
+
+Roadmap, NOT built (access-control design in `ACCESS_CONTROL_DESIGN.md`: roles, OTP login, scoped permissions, immutable audit; separate landing/app/admin routes; confirmation cards and Back/Edit per step; supervisor and admin screens): encrypted offline storage and sync queue, worker login, vitals entry (SpO2, BP, glucose, MUAC), FHIR-lite export, ABDM/HMIS/RCH integration, supervisor analytics, more languages (Telugu, Marathi), real SMS/WhatsApp gateway, clinician validation.
 
 ## Launch plan
 

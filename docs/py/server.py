@@ -119,7 +119,7 @@ def finish(s):
     advice = A.agent_advice(level, s["lang"], s["script"], r["danger"])
     case = {"id": uuid.uuid4().hex[:6], "time": now_str(), "name": r["name"] or "Unknown", "age": r["age"],
             "level": level, "symptoms": r["symptoms"], "danger": r["danger"], "duration_days": r["duration_days"],
-            "lang": s["lang"], "said": r["said"], "reasons": reasons, "status": "new", "response": "", "consent": bool(s.get("consent", True))}
+            "lang": s["lang"], "said": r["said"], "reasons": reasons, "status": "new", "response": "", "consent": bool(s.get("consent", True)), "training": bool(s.get("training"))}
     with LOCK:
         CASES.append(case)
         audit("asha", "case created (%s)" % level, case["id"])
@@ -268,6 +268,7 @@ def handle(method, path, b=None):
         base = "hi" if lang == "hi_dev" else lang
         with LOCK:
             s = new_session(base, script)
+            s["training"] = bool(b.get("training"))
         return 200, json.dumps(reply(s, say(s, "name")))
     if method == "POST" and path == "/api/turn":
         with LOCK:
